@@ -1,0 +1,494 @@
+!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Peppered Moth Simulation</title>
+  <style>
+    :root{--bg-light:#e6e6d9;--bg-dark:#2b2b2b;--tree:#6b4f2f;--control-bg:#f4f4f4}
+    body{font-family:Inter,Segoe UI,Arial,sans-serif;margin:0;display:flex;gap:16px;height:100vh}
+    .left{flex:1;display:flex;flex-direction:column}
+    .canvas-wrap{flex:1;background:linear-gradient(to bottom,#a3d3ff 0%,#87c3ff 60%);display:flex;align-items:center;justify-content:center}
+    canvas{background:var(--bg-light);border:1px solid #ccc;max-width:100%;height:auto}
+    .controls{width:360px;padding:16px;background:var(--control-bg);box-shadow:0 2px 8px rgba(0,0,0,0.08);overflow:auto}
+    h2{margin:6px 0 12px}
+    label{display:block;font-size:13px;margin-top:8px}
+    input[type=range]{width:100%}
+    .row{display:flex;gap:8px;align-items:center}
+    .btn{display:inline-block;padding:8px 12px;border-radius:6px;border:1px solid #888;background:white;cursor:pointer;transition:background 0.1s}
+    .btn:hover{background:#f0f0f0}
+    .stats{margin-top:12px;font-size:13px}
+    .muted{color:#444;font-size:13px}
+    .small{font-size:12px;color:#555}
+    .control-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    footer{margin-top:12px;font-size:12px;color:#444}
+    .accent{font-weight:600}
+    .legend{display:flex;gap:8px;align-items:center;margin-top:8px}
+    .dot{width:16px;height:16px;border-radius:50%;display:inline-block}
+    .dot.light{background:#fff;border:1px solid #bbb}
+    .dot.dark{background:#222}
+    .dot.dead{background:linear-gradient(135deg,#f3a 0,#f90 100%)}
+    .slim{font-size:12px}
+    .control-row{display:flex;gap:8px;align-items:center;margin-top:8px}
+    .footer-note{margin-top:10px;font-size:12px;color:#333}
+    /* New styles for input fields */
+    .control-input-group{display:flex;gap:12px;align-items:center;margin-top:4px}
+    .control-input-group input[type=range]{flex:1}
+    .value-input{width:60px;padding:4px 8px;border:1px solid #ccc;border-radius:4px;text-align:center;font-size:13px;appearance:textfield}
+  </style>
+</head>
+<body>
+  <div class="left">
+    <div class="canvas-wrap">
+      <canvas id="gameCanvas" width="900" height="600" role="img" aria-label="Peppered moth simulation canvas"></canvas>
+    </div>
+    <div style="padding:12px;background:#fff;border-top:1px solid #eee">
+      <div class="small">Tip: click + drag on the canvas to place trees. Click on a tree to remove it.</div>
+    </div>
+  </div>
+
+  <aside class="controls" aria-label="Simulation controls">
+    <h2>Peppered Moth Simulation</h2>
+    <div class="muted">Simulate natural selection: predators find visible moths on tree trunks. Survivors reproduce each generation.</div>
+
+    <label for="bgSlider">Background (Pollution Level)</label>
+    <div class="control-input-group">
+      <input id="bgSlider" type="range" min="0" max="1" step="0.01" value="0.25">
+      <input id="bgInput" type="number" min="0" max="1" step="0.01" value="0.25" class="value-input">
+    </div>
+    <div class="small">0 = clean (light bark), 1 = polluted (dark bark)</div>
+
+    <label for="popSlider">Initial population</label>
+    <div class="control-input-group">
+      <input id="popSlider" type="range" min="10" max="200" step="1" value="80">
+      <input id="popInput" type="number" min="10" max="200" step="1" value="80" class="value-input">
+    </div>
+
+    <label for="darkSlider">Dark moth proportion (%)</label>
+    <div class="control-input-group">
+      <input id="darkSlider" type="range" min="0" max="100" step="1" value="20">
+      <input id="darkInput" type="number" min="0" max="100" step="1" value="20" class="value-input">
+    </div>
+
+    <label for="predSlider">Predation pressure (higher = more predators)</label>
+    <div class="control-input-group">
+      <input id="predSlider" type="range" min="0" max="1" step="0.01" value="0.6">
+      <input id="predInput" type="number" min="0" max="1" step="0.01" value="0.6" class="value-input">
+    </div>
+
+    <label for="mutSlider">Mutation rate (%)</label>
+    <div class="control-input-group">
+      <input id="mutSlider" type="range" min="0" max="20" step="0.1" value="1">
+      <input id="mutInput" type="number" min="0" max="20" step="0.1" value="1" class="value-input">
+    </div>
+
+    <div class="control-row">
+      <button id="startBtn" class="btn">Start</button>
+      <button id="stepBtn" class="btn">Step Gen</button>
+      <button id="pauseBtn" class="btn">Pause</button>
+      <button id="resetBtn" class="btn">Reset</button>
+    </div>
+
+    <div class="control-row" style="margin-top:12px">
+      <div class="legend">
+        <span class="dot light"></span><span class="small">Light moth</span>
+      </div>
+      <div class="legend">
+        <span class="dot dark"></span><span class="small">Dark moth</span>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div>Generation: <span id="gen">0</span></div>
+      <div>Population: <span id="pop">0</span></div>
+      <div>Light moths: <span id="lightCount">0</span></div>
+      <div>Dark moths: <span id="darkCount">0</span></div>
+      <div>Survivors: <span id="surviveCount">0</span></div>
+    </div>
+
+    <footer>
+      <div class="footer-note">Use the sliders or type in values to explore how pollution, predation, and mutation affect moth frequency.</div>
+    </footer>
+  </aside>
+
+<script>
+// Peppered Moth Simulation - single file
+// - Moths sit on tree trunks. Each moth has color 'light' or 'dark'.
+// - Predators search randomly; probability of detection depends on contrast between moth and local bark darkness.
+// - Survivors reproduce to form next generation with possible mutation.
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let width = canvas.width, height = canvas.height;
+
+// UI elements - Sliders
+const bgSlider = document.getElementById('bgSlider');
+const popSlider = document.getElementById('popSlider');
+const darkSlider = document.getElementById('darkSlider');
+const predSlider = document.getElementById('predSlider');
+const mutSlider = document.getElementById('mutSlider');
+
+// UI elements - Inputs (New)
+const bgInput = document.getElementById('bgInput');
+const popInput = document.getElementById('popInput');
+const darkInput = document.getElementById('darkInput');
+const predInput = document.getElementById('predInput');
+const mutInput = document.getElementById('mutInput');
+
+// UI elements - Buttons/Labels
+const startBtn = document.getElementById('startBtn');
+const pauseBtn = document.getElementById('pauseBtn');
+const resetBtn = document.getElementById('resetBtn');
+const stepBtn = document.getElementById('stepBtn');
+const genLabel = document.getElementById('gen');
+const popLabel = document.getElementById('pop');
+const lightLabel = document.getElementById('lightCount');
+const darkLabel = document.getElementById('darkCount');
+const surviveLabel = document.getElementById('surviveCount');
+
+// Simulation state
+let trees = []; // each tree: {x, y, w, h, barkDarkness}
+let moths = []; // each moth: {x, y, treeIndex, color: 'light'|'dark', alive}
+let generation = 0;
+let running = false;
+let animationId = null;
+
+// --- Utility Functions ---
+
+function rand(min, max){ return Math.random()*(max-min)+min }
+function choice(arr){ return arr[Math.floor(Math.random()*arr.length)] }
+
+// Helper to ensure two-way data binding between a slider and its corresponding number input
+function linkSliderAndInput(slider, input) {
+    // 1. Slider -> Input: When slider moves, update input field
+    slider.addEventListener('input', () => {
+        input.value = slider.value;
+        updateSimulationState();
+    });
+
+    // 2. Input -> Slider: When value is typed and committed (change), update slider and enforce constraints
+    input.addEventListener('change', () => {
+        let val = parseFloat(input.value);
+
+        if (isNaN(val)) return;
+
+        const min = parseFloat(slider.min);
+        const max = parseFloat(slider.max);
+        const step = parseFloat(slider.step);
+
+        // Clamp value to min/max
+        val = Math.max(min, Math.min(max, val));
+        
+        // Round to correct decimal places based on step
+        const decimalPlaces = step.toString().split('.')[1]?.length || 0;
+        input.value = val.toFixed(decimalPlaces);
+        
+        // Update slider value
+        slider.value = input.value;
+        updateSimulationState();
+    });
+
+    // Initialize the input field's value
+    input.value = slider.value;
+}
+
+// Function to update state and redraw based on current slider values
+function updateSimulationState(){
+  // adapt trees' bark darkness live and redraw
+  trees.forEach(t=> t.barkDarkness = parseFloat(bgSlider.value));
+  updateLabels();
+  draw();
+}
+
+// --- Simulation Logic ---
+
+// Init: place some default trees
+function defaultTrees(){
+  trees = [];
+  const cols = 5;
+  const currentBarkDarkness = parseFloat(bgSlider.value);
+  for(let i=0;i<cols;i++){
+    const tx = 80 + i*(width-160)/(cols-1);
+    const th = rand(220,420);
+    trees.push({x:tx, y:height-th-40, w:48, h:th, barkDarkness: currentBarkDarkness});
+  }
+}
+
+function populate(){
+  moths = [];
+  const N = parseInt(popSlider.value,10);
+  const darkProp = parseFloat(darkSlider.value)/100;
+  for(let i=0;i<N;i++){
+    const treeIndex = Math.floor(Math.random()*trees.length);
+    const t = trees[treeIndex];
+    const px = t.x + rand(-t.w/2, t.w/2);
+    const py = t.y + rand(20, t.h-20);
+    const color = Math.random()<darkProp ? 'dark' : 'light';
+    moths.push({x:px,y:py,treeIndex,color,alive:true});
+  }
+  updateLabels();
+}
+
+function updateLabels(){
+  genLabel.textContent = generation;
+  popLabel.textContent = moths.length;
+  lightLabel.textContent = moths.filter(m=>m.color==='light').length;
+  darkLabel.textContent = moths.filter(m=>m.color==='dark').length;
+}
+
+function draw(){
+  // draw background sky and ground
+  ctx.fillStyle = '#9ad0ff';
+  ctx.fillRect(0,0,width,height);
+
+  // ground
+  ctx.fillStyle = '#6db36d';
+  ctx.fillRect(0,height-80,width,80);
+
+  // draw trees
+  trees.forEach((t,idx)=>{
+    // Bark color depends on barkDarkness (0..1). Using grayscale for visual clarity
+    const bVal = Math.round(255 - t.barkDarkness * 200); // 255 (light) to 55 (dark)
+    ctx.fillStyle = `rgb(${bVal},${bVal - Math.min(bVal, 30)},${bVal - Math.min(bVal, 60)})`; // Slightly brown tint
+    
+    // trunk
+    ctx.fillRect(t.x - t.w/2, t.y, t.w, t.h);
+    // knots / texture
+    ctx.fillStyle = `rgba(0,0,0,0.05)`;
+    for(let i=0;i<6;i++){
+      ctx.fillRect(t.x - t.w/2 + Math.random()*t.w, t.y + Math.random()*t.h, 6,2);
+    }
+    // canopy (simplified)
+    ctx.beginPath();
+    ctx.fillStyle = '#2d7b2d';
+    ctx.ellipse(t.x, t.y-40, 90, 50, 0, 0, Math.PI*2);
+    ctx.fill();
+  });
+
+  // draw moths
+  moths.forEach(m=>{
+    // Only draw alive moths
+    if(!m.alive) return;
+    
+    // moth color: if light -> near white; dark -> near black
+    ctx.beginPath();
+    if(m.color==='light'){
+      ctx.fillStyle = '#fff'; ctx.strokeStyle='#bbb'
+    } else { ctx.fillStyle='#111'; ctx.strokeStyle='#222' }
+    ctx.arc(m.x, m.y, 8, 0, Math.PI*2);
+    ctx.fill();
+    ctx.stroke();
+  });
+}
+
+// Predation: predators take a number of random 'searches' proportional to predation pressure
+function runPredation(){
+  const pressure = parseFloat(predSlider.value);
+  const searches = Math.round(moths.length * pressure * 0.8); // scaling searches to population and pressure
+
+  const survivors = new Set();
+  moths.forEach(m=>{ if(m.alive) survivors.add(m) });
+
+  for(let s=0;s<searches;s++){
+    const treeIndex = Math.floor(Math.random()*trees.length);
+    const t = trees[treeIndex];
+    const searchX = t.x + rand(-t.w/2, t.w/2);
+    const searchY = t.y + rand(0, t.h);
+    
+    // find nearest alive moth on that tree within a small radius
+    const found = moths.filter(m=>m.alive && m.treeIndex===treeIndex && Math.hypot(m.x-searchX,m.y-searchY)<16);
+    if(found.length===0) continue;
+    
+    // choose one moth randomly
+    const target = choice(found);
+    
+    // Calculate visibility (contrast)
+    // light moth shade (approx 0.05), dark moth shade (approx 0.95)
+    const mothShade = target.color==='light'?0.05:0.95; 
+    const barkShade = t.barkDarkness;
+    const visibility = Math.abs(mothShade - barkShade); // high visibility = high contrast
+    
+    // Detection probability scales with visibility and predation efficiency
+    const detectProb = Math.min(1, visibility * (0.8 + Math.random()*0.4) * (pressure+0.2));
+    
+    if(Math.random() < detectProb){
+      target.alive = false; // Predator finds and eats the moth
+    }
+  }
+
+  // count survivors
+  const survivorsArr = moths.filter(m=>m.alive);
+  surviveLabel.textContent = survivorsArr.length;
+  return survivorsArr;
+}
+
+function reproduce(survivors){
+  const N = parseInt(popSlider.value,10);
+  const newGen = [];
+  const mutRate = parseFloat(mutSlider.value)/100;
+  
+  // if no survivors, repopulate randomly (extinction event)
+  if(survivors.length===0){
+    for(let i=0;i<N;i++){
+      const tIndex = Math.floor(Math.random()*trees.length);
+      const t = trees[tIndex];
+      newGen.push({x:t.x+rand(-t.w/2,t.w/2), y:t.y+rand(20,t.h-20), treeIndex:tIndex, color:Math.random()<0.5?'dark':'light', alive:true});
+    }
+    moths = newGen; return;
+  }
+
+  // parents chosen proportionally to survivors
+  for(let i=0;i<N;i++){
+    const parent = choice(survivors);
+    
+    // child sits on a random tree
+    const tIndex = Math.floor(Math.random()*trees.length);
+    const t = trees[tIndex];
+    
+    let color = parent.color;
+    // mutation
+    if(Math.random() < mutRate) color = (color==='light'?'dark':'light');
+    
+    newGen.push({x:t.x+rand(-t.w/2,t.w/2), y:t.y+rand(20,t.h-20), treeIndex:tIndex, color, alive:true});
+  }
+  moths = newGen;
+}
+
+function stepGeneration(){
+  // update tree bark darkness to reflect current slider value before predation
+  trees.forEach(t=> t.barkDarkness = parseFloat(bgSlider.value));
+  
+  // 1. Run predation (selection)
+  const survivors = runPredation();
+  
+  // 2. Reproduce and mutate (inheritance)
+  reproduce(survivors);
+  
+  generation++;
+  updateLabels();
+}
+
+// Animation loop
+function loop(){
+  draw();
+  if(running){
+    // If running, use the interval timer for logic updates (see startBtn listener)
+  }
+  animationId = requestAnimationFrame(loop);
+}
+
+// Global timer variable for continuous mode
+let generationTimer = null;
+
+// --- Controls and Event Listeners ---
+
+// Apply two-way binding to all slider/input pairs
+linkSliderAndInput(bgSlider, bgInput);
+linkSliderAndInput(popSlider, popInput);
+linkSliderAndInput(darkSlider, darkInput);
+linkSliderAndInput(predSlider, predInput);
+linkSliderAndInput(mutSlider, mutInput);
+
+startBtn.addEventListener('click',()=>{
+    if(running) return;
+    running=true;
+    // Calculate interval based on predation pressure (higher pressure -> faster steps)
+    const pressure = parseFloat(predSlider.value);
+    const intervalTime = Math.max(500, Math.round(2000 * (1.1 - pressure))); // 500ms to 2000ms
+    generationTimer = setInterval(stepGeneration, intervalTime);
+    startBtn.disabled = true;
+    pauseBtn.disabled = false;
+});
+
+pauseBtn.addEventListener('click',()=>{ 
+    running=false; 
+    if(generationTimer) clearInterval(generationTimer); 
+    startBtn.disabled = false;
+    pauseBtn.disabled = true;
+});
+
+resetBtn.addEventListener('click',()=>{ 
+    running=false; 
+    if(generationTimer) clearInterval(generationTimer); 
+    generation=0; 
+    defaultTrees(); 
+    populate(); 
+    updateLabels(); 
+    draw();
+    startBtn.disabled = false;
+    pauseBtn.disabled = true;
+});
+
+stepBtn.addEventListener('click',()=>{ 
+    if(running) {
+        running=false;
+        if(generationTimer) clearInterval(generationTimer);
+    }
+    stepGeneration(); 
+    draw(); 
+    startBtn.disabled = false;
+    pauseBtn.disabled = true;
+});
+
+// Canvas mouse interactions: add/remove trees
+let isDragging=false; let dragStart=null;
+canvas.addEventListener('mousedown', (e)=>{
+  const r = canvas.getBoundingClientRect();
+  // Calculate relative click coordinates within canvas
+  const x = (e.clientX - r.left) * (canvas.width / r.width);
+  const y = (e.clientY - r.top) * (canvas.height / r.height);
+  
+  // check if clicking on a tree to remove it
+  const clicked = trees.findIndex(t=> x > t.x - t.w/2 && x < t.x + t.w/2 && y > t.y && y < t.y + t.h);
+  if(clicked>=0){ 
+    trees.splice(clicked,1); 
+    draw();
+    return; 
+  }
+  
+  // Start dragging to define a new tree
+  isDragging=true; dragStart={x,y};
+});
+
+// Visual feedback for dragging (optional, but helpful)
+canvas.addEventListener('mousemove', (e)=>{
+  if(!isDragging) return;
+  // Could draw a temporary bounding box here, but keeping it simple for now
+});
+
+canvas.addEventListener('mouseup',(e)=>{
+  if(!isDragging) return;
+  const r = canvas.getBoundingClientRect();
+  const x = (e.clientX - r.left) * (canvas.width / r.width);
+  const y = (e.clientY - r.top) * (canvas.height / r.height);
+  
+  // Determine tree height based on drag distance, clamped
+  const h = Math.max(120, Math.min(420, Math.abs(dragStart.y - y)*2));
+  
+  // Determine tree position
+  trees.push({
+    x:dragStart.x, 
+    y:Math.min(dragStart.y,y), 
+    w:48, 
+    h, 
+    barkDarkness: parseFloat(bgSlider.value)
+  });
+  
+  isDragging=false; 
+  dragStart=null;
+  draw();
+});
+
+// --- Initialization ---
+
+defaultTrees(); 
+populate(); 
+draw();
+pauseBtn.disabled = true;
+
+// Start animation loop for smooth drawing
+loop();
+
+</script>
+</body>
+</html>
